@@ -27,6 +27,7 @@ Django + Django REST Framework, PostgreSQL, React, Phaser (в разработк
 10. `python manage.py runserver`
 
 Админка: http://127.0.0.1:8000/admin
+На сервере присутствуют адреса-заглушки по docs/api.md.
 
 ## Ветки
 `main` — стабильная версия, `dev` — общая разработка, остальные ветки личные.
