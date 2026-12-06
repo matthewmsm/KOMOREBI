@@ -29,5 +29,7 @@ Django + Django REST Framework, PostgreSQL, React, Phaser (в разработк
 Админка: http://127.0.0.1:8000/admin
 На сервере присутствуют адреса-заглушки по docs/api.md.
 
+## Ссылка на игровую экономику
+https://docs.google.com/spreadsheets/d/18T-RJDCUBD4Z74yI-TQTuYIo08vd5vMq8_bGDaDzq24/edit?gid=0#gid=0
 ## Ветки
 `main` — стабильная версия, `dev` — общая разработка, остальные ветки личные.
