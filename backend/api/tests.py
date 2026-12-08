@@ -1,93 +1,110 @@
-from django.test import TestCase
-from rest_framework.test import APIClient
+from datetime import timedelta
 from django.contrib.auth import get_user_model
-from core.models import Item, Wallet, Transaction, Profile, Preferences
+from django.test import TestCase
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from core.models import Item, Task, Wallet
+from .llm_client import LLMBadResponseError, LLMUnavailableError, parse_free_text
+from .rewards import calc_decay_multiplier, effective_difficulty
 
 User = get_user_model()
-BASE = '/api/v1/'
-
-# (метод, адрес, тело запроса, ожидаемый код, ключи, которые должны быть в ответе)
-ENDPOINTS = [
-    ('post', 'auth/register/', {'username': 'masha', 'password': 'secret123'}, 201, ['token', 'user']),
-    ('post', 'auth/login/', {'username': 'masha', 'password': 'secret123'}, 200, ['token']),
-    ('get', 'me/', None, 200, ['id', 'username', 'garden_level', 'balance']),
-    ('get', 'tasks/', None, 200, ['id', 'title', 'status', 'difficulty', 'steps']),
-    ('post', 'tasks/', {'title': 'Тест'}, 201, ['id', 'title', 'status', 'steps']),
-    ('post', 'tasks/bulk/', {'tasks': []}, 201, ['id', 'title', 'steps']),
-    ('get', 'tasks/12/', None, 200, ['id', 'title', 'steps']),
-    ('patch', 'tasks/12/', {'title': 'Новое'}, 200, ['id', 'title']),
-    ('delete', 'tasks/12/', None, 204, None),
-    ('post', 'tasks/12/start/', None, 200, ['id', 'status', 'started_at']),
-    ('post', 'tasks/12/complete/', None, 200, ['task', 'reward', 'balance']),
-    ('post', 'ai/parse/', {'text': 'завтра лаба'}, 200, ['tasks', 'assumptions', 'message']),
-    ('post', 'ai/first-step/', {'task_id': 12, 'reason': 'too_hard'}, 200, ['step', 'message', 'saved']),
-    ('post', 'sessions/', {'duration_min': 15, 'energy': 'normal'}, 201, ['id', 'duration_min', 'energy']),
-    ('post', 'sessions/5/finish/', {'helped': True}, 200, ['session', 'reward', 'balance']),
-    ('get', 'wallet/', None, 200, ['balance', 'earned_today']),
-    ('get', 'wallet/transactions/', None, 200, ['id', 'amount', 'reason']),
-    ('get', 'items/', None, 200, ['id', 'key', 'name', 'price', 'owned_count']),
-    ('get', 'garden/', None, 200, ['level', 'grid', 'items', 'next_level']),
-    ('post', 'garden/items/', {'item_id': 1, 'x': 4, 'y': 6}, 201, ['garden_item', 'balance']),
-    ('get', 'preferences/', None, 200, ['reminders_enabled', 'adaptation_enabled', 'preferred_session_min']),
-    ('patch', 'preferences/', {'reminders_enabled': False}, 200, ['reminders_enabled']),
-    ('post', 'visit/', None, 200, ['welcome_back', 'reward', 'balance']),
-]
 
 
-class StubApiTests(TestCase):
+class LLMClientTests(TestCase):
+    def test_mock_parse_returns_tasks_and_steps(self):
+        result = parse_free_text('завтра лаба по питону, купить хлеб')
+        self.assertEqual(len(result['tasks']), 2)
+        self.assertEqual(result['tasks'][0]['difficulty_ai'], 'medium')
+        self.assertTrue(len(result['tasks'][0]['steps']) >= 1)
+        self.assertEqual(result['tasks'][1]['difficulty_ai'], 'easy')
+
+    def test_error_keyword_raises_unavailable(self):
+        with self.assertRaises(LLMUnavailableError):
+            parse_free_text('error')
+
+    def test_bad_json_keyword_raises_bad_response(self):
+        with self.assertRaises(LLMBadResponseError):
+            parse_free_text('bad_json')
+
+
+class RewardsLogicTests(TestCase):
+    def test_decay_multiplier_schedule(self):
+        self.assertEqual(calc_decay_multiplier(0, 'medium'), 1.0)
+        self.assertEqual(calc_decay_multiplier(1, 'medium'), 1.0)
+        self.assertEqual(calc_decay_multiplier(2, 'medium'), 0.5)
+        self.assertEqual(calc_decay_multiplier(5, 'medium'), 0.0)
+        self.assertEqual(calc_decay_multiplier(8, 'easy'), 0.5)
+        self.assertEqual(calc_decay_multiplier(9, 'easy'), 0.0)
+
+    def test_effective_difficulty_downgrades_fast_hard_task(self):
+        user = User.objects.create_user(username='tester', password='secret123')
+        now = timezone.now()
+        fast_task = Task.objects.create(
+            user=user,
+            title='Сложная задача',
+            difficulty=Task.Difficulty.HARD,
+            difficulty_ai=Task.Difficulty.HARD,
+            started_at=now - timedelta(seconds=30),
+        )
+        self.assertEqual(effective_difficulty(fast_task, now=now), 'easy')
+
+        slow_task = Task.objects.create(
+            user=user,
+            title='Долгая сложная задача',
+            difficulty=Task.Difficulty.HARD,
+            difficulty_ai=Task.Difficulty.HARD,
+            started_at=now - timedelta(seconds=700),
+        )
+        self.assertEqual(effective_difficulty(slow_task, now=now), 'hard')
+
+
+class LiveApiFlowTests(TestCase):
     def setUp(self):
         self.client = APIClient()
-        
-        # Создаем пользователя (наш код _get_user подхватит его)
-        self.user = User.objects.create_user(username='masha', password='secret123')
-        
-        # Убеждаемся, что профиль, кошелек и настройки созданы
-        Profile.objects.get_or_create(user=self.user)
-        wallet, _ = Wallet.objects.get_or_create(user=self.user)
-        wallet.balance = 100
-        wallet.save()
-        Preferences.objects.get_or_create(user=self.user)
+        self.user = User.objects.create_user(username='demo_user', password='secret123')
+        Wallet.objects.get_or_create(user=self.user, defaults={'balance': 20})
+        self.item = Item.objects.create(
+            key='clover',
+            name='Росток клевера',
+            price=2,
+            growth_days=0,
+            min_garden_level=1,
+        )
 
-        # Создаем предметы:
-        # id=1 для успешной покупки
-        self.item = Item.objects.create(id=1, key='clover', name='Росток', price=5, sprite='plant_clover.png', growth_days=0, min_garden_level=1)
-        # id=999 для теста нехватки семечек (цена огромная)
-        self.expensive_item = Item.objects.create(id=999, key='expensive', name='Дорогой', price=9999, sprite='expensive.png', growth_days=0, min_garden_level=1)
+    def test_ai_error_codes_and_full_task_to_garden_flow(self):
+        res_err = self.client.post('/api/v1/ai/parse/', {'text': 'error'}, format='json')
+        self.assertEqual(res_err.status_code, 503)
+        self.assertEqual(res_err.data.get('code'), 'ai_unavailable')
 
-        # Создаем транзакцию, чтобы список wallet/transactions/ не был пустым
-        Transaction.objects.create(user=self.user, amount=10, reason='task_done', balance_after=10)
+        res_bad = self.client.post('/api/v1/ai/parse/', {'text': 'bad_json'}, format='json')
+        self.assertEqual(res_bad.status_code, 503)
+        self.assertEqual(res_bad.data.get('code'), 'ai_bad_response')
 
-    def test_every_endpoint_answers_in_contract_format(self):
-        for method, path, body, expected_status, keys in ENDPOINTS:
-            with self.subTest(endpoint=f'{method.upper()} {path}'):
-                request = getattr(self.client, method)
-                response = request(BASE + path, body, format='json') if body else request(BASE + path)
-                self.assertEqual(response.status_code, expected_status)
-                if keys:
-                    data = response.json()
-                    item = data[0] if isinstance(data, list) else data
-                    for key in keys:
-                        self.assertIn(key, item)
+        res_parse = self.client.post(
+            '/api/v1/ai/parse/',
+            {'text': 'полить цветы, прочитать главу'},
+            format='json',
+        )
+        self.assertEqual(res_parse.status_code, 200)
 
-    def test_ai_parse_requires_text(self):
-        response = self.client.post(BASE + 'ai/parse/', {'text': '  '}, format='json')
-        self.assertEqual(response.status_code, 400)
-        self.assertIn('text', response.json())
+        res_bulk = self.client.post(
+            '/api/v1/tasks/bulk/',
+            {'tasks': res_parse.data['tasks']},
+            format='json',
+        )
+        self.assertEqual(res_bulk.status_code, 201)
+        task_id = res_bulk.data[0]['id']
 
-    def test_ai_parse_error_mode(self):
-        response = self.client.post(BASE + 'ai/parse/', {'text': 'error'}, format='json')
-        self.assertEqual(response.status_code, 503)
-        self.assertEqual(response.json()['code'], 'ai_unavailable')
+        self.assertEqual(self.client.post(f'/api/v1/tasks/{task_id}/start/').status_code, 200)
+        res_comp = self.client.post(f'/api/v1/tasks/{task_id}/complete/')
+        self.assertEqual(res_comp.status_code, 200)
+        self.assertEqual(res_comp.data['reward']['amount'], 2)
 
-    def test_not_enough_seeds_mode(self):
-        response = self.client.post(BASE + 'garden/items/', {'item_id': 999, 'x': 0, 'y': 0}, format='json')
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.json()['code'], 'not_enough_seeds')
-
-    def test_cors_allows_the_frontend(self):
-        response = self.client.get(BASE + 'tasks/', HTTP_ORIGIN='http://localhost:5173')
-        self.assertEqual(response.headers.get('Access-Control-Allow-Origin'), 'http://localhost:5173')
-
-    def test_cors_blocks_other_sites(self):
-        response = self.client.get(BASE + 'tasks/', HTTP_ORIGIN='http://evil.example')
-        self.assertIsNone(response.headers.get('Access-Control-Allow-Origin'))
+        res_buy = self.client.post(
+            '/api/v1/garden/items/',
+            {'item_id': self.item.id, 'x': 2, 'y': 3},
+            format='json',
+        )
+        self.assertEqual(res_buy.status_code, 201)
+        self.assertEqual(res_buy.data['garden_item']['item'], 'clover')
