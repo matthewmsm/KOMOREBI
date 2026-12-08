@@ -5,11 +5,14 @@ import urllib.error
 import urllib.request
 from datetime import date, timedelta
 
+
 class LLMUnavailableError(Exception):
     """Сервис ИИ недоступен, не настроен или превысил таймаут."""
 
+
 class LLMBadResponseError(Exception):
     """Модель вернула невалидный JSON или данные не прошли проверку схемы."""
+
 
 ALLOWED_DIFFICULTIES = {'easy', 'medium', 'hard'}
 ALLOWED_REASONS = {
@@ -40,11 +43,13 @@ SYSTEM_PARSE_PROMPT = (
     'Не ругай пользователя и не выдумывай лишних дел.'
 )
 
+
 def _strip_code_fences(raw_text: str) -> str:
     cleaned = raw_text.strip()
     cleaned = re.sub(r'^```(?:json)?\s*', '', cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r'\s*```$', '', cleaned)
     return cleaned.strip()
+
 
 def _normalize_due_date(value) -> str | None:
     if value is None or value == '':
@@ -53,6 +58,7 @@ def _normalize_due_date(value) -> str | None:
     if re.fullmatch(r'\d{4}-\d{2}-\d{2}', s):
         return s
     return None
+
 
 def _validate_parse_payload(data: dict) -> dict:
     if not isinstance(data, dict) or not isinstance(data.get('tasks'), list):
@@ -118,6 +124,7 @@ def _validate_parse_payload(data: dict) -> dict:
         'message': message[:140],
     }
 
+
 def _mock_parse(clean_text: str) -> dict:
     parts = [p.strip() for p in re.split(r'[,;\n]+', clean_text) if p.strip()]
     today = date.today()
@@ -182,7 +189,7 @@ def _call_yandex_gpt(clean_text: str) -> dict:
     prompt_with_date = f'{SYSTEM_PARSE_PROMPT}\nСегодняшняя дата: {today_str}.'
 
     payload = {
-        'modelUri': f'gpt://{folder_id}/{model_name}/latest',
+        'modelUri': f'gpt://{folder_id}/{model_name}',
         'completionOptions': {
             'stream': False,
             'temperature': 0.2,
@@ -271,6 +278,7 @@ def _call_openai_compatible(clean_text: str) -> dict:
 
     return _validate_parse_payload(parsed)
 
+
 def parse_free_text(text: str) -> dict:
     clean = (text or '').strip()
     if not clean:
@@ -290,6 +298,7 @@ def parse_free_text(text: str) -> dict:
         return _call_openai_compatible(clean)
 
     raise LLMUnavailableError(f'Неизвестный провайдер LLM_PROVIDER: {provider}')
+
 
 def suggest_first_step(task_title: str, reason: str) -> dict:
     clean_title = (task_title or 'задачу').strip()
