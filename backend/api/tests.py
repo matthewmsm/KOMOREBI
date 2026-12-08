@@ -1,6 +1,9 @@
 from django.test import TestCase
 from rest_framework.test import APIClient
+from django.contrib.auth import get_user_model
+from core.models import Item, Wallet, Transaction, Profile, Preferences
 
+User = get_user_model()
 BASE = '/api/v1/'
 
 # (метод, адрес, тело запроса, ожидаемый код, ключи, которые должны быть в ответе)
@@ -34,6 +37,25 @@ ENDPOINTS = [
 class StubApiTests(TestCase):
     def setUp(self):
         self.client = APIClient()
+        
+        # Создаем пользователя (наш код _get_user подхватит его)
+        self.user = User.objects.create_user(username='masha', password='secret123')
+        
+        # Убеждаемся, что профиль, кошелек и настройки созданы
+        Profile.objects.get_or_create(user=self.user)
+        wallet, _ = Wallet.objects.get_or_create(user=self.user)
+        wallet.balance = 100
+        wallet.save()
+        Preferences.objects.get_or_create(user=self.user)
+
+        # Создаем предметы:
+        # id=1 для успешной покупки
+        self.item = Item.objects.create(id=1, key='clover', name='Росток', price=5, sprite='plant_clover.png', growth_days=0, min_garden_level=1)
+        # id=999 для теста нехватки семечек (цена огромная)
+        self.expensive_item = Item.objects.create(id=999, key='expensive', name='Дорогой', price=9999, sprite='expensive.png', growth_days=0, min_garden_level=1)
+
+        # Создаем транзакцию, чтобы список wallet/transactions/ не был пустым
+        Transaction.objects.create(user=self.user, amount=10, reason='task_done', balance_after=10)
 
     def test_every_endpoint_answers_in_contract_format(self):
         for method, path, body, expected_status, keys in ENDPOINTS:
@@ -69,4 +91,3 @@ class StubApiTests(TestCase):
     def test_cors_blocks_other_sites(self):
         response = self.client.get(BASE + 'tasks/', HTTP_ORIGIN='http://evil.example')
         self.assertIsNone(response.headers.get('Access-Control-Allow-Origin'))
-
