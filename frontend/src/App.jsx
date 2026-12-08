@@ -1,3 +1,4 @@
+import Garden from './pages/Garden';
 import { useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import Navigation from './components/Navigation';
@@ -19,7 +20,7 @@ export default function App() {
     <BrowserRouter>
       <Navigation balance={balance} />
       <Routes>
-        <Route path='/' element={<h1>Сад (скоро здесь будет игра)</h1>} />
+        <Route path='/' element={<Garden balance={balance} setBalance={setBalance} />} />
         <Route path='/journal' element={<Journal setBalance={setBalance} />} />
         <Route path='/dialog' element={<Dialog />} />
         <Route path='/timer' element={<Timer />} />
