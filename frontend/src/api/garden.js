@@ -79,3 +79,25 @@ export async function placeItem(itemId, x, y) {
   placed.push(gardenItem);
   return { garden_item: gardenItem, balance: db.balance };
 }
+
+// Переносит уже стоящий в саду предмет на клетку (x, y)
+export async function moveItem(gardenItemId, x, y) {
+  if (!USE_MOCK) {
+    return request('PATCH', `/garden/items/${gardenItemId}/move/`, { x, y });
+  }
+  await delay(200);
+  if (x < 0 || y < 0 || x >= 10 || y >= 10) {
+    throw mockError('out_of_grid', 'Клетка вне сада.');
+  }
+  const target = placed.find((p) => p.id === gardenItemId);
+  if (!target) {
+    throw mockError('not_found', 'Предмет в саду не найден.');
+  }
+  if (placed.some((p) => p.id !== gardenItemId && p.x === x && p.y === y)) {
+    throw mockError('cell_occupied', 'Клетка занята.');
+  }
+
+  target.x = x;
+  target.y = y;
+  return { garden_item: structuredClone(target) };
+}
