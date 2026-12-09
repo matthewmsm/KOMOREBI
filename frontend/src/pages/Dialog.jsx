@@ -122,6 +122,33 @@ export default function Dialog() {
     );
   }
 
+  function handleMoveStep(taskKey, stepIndex, direction) {
+    setDraftTasks((prev) =>
+      prev.map((item) => {
+        if (item._key !== taskKey) return item;
+        const currentSteps = item.steps || [];
+        const targetIndex = stepIndex + direction;
+
+        if (stepIndex < 0 || stepIndex >= currentSteps.length) return item;
+        if (targetIndex < 0 || targetIndex >= currentSteps.length) return item;
+
+        const nextSteps = currentSteps.map((st, idx) => ({
+          ...st,
+          _skey: st._skey || `${item._key}-step-${idx}`,
+        }));
+
+        const temp = nextSteps[stepIndex];
+        nextSteps[stepIndex] = nextSteps[targetIndex];
+        nextSteps[targetIndex] = temp;
+
+        return {
+          ...item,
+          steps: nextSteps,
+        };
+      })
+    );
+  }
+
   function handleRemoveStep(taskKey, stepKey) {
     setDraftTasks((prev) =>
       prev.map((item) =>
@@ -348,7 +375,7 @@ export default function Dialog() {
 
       {draftTasks.length > 0 && (
         <div className="section-block">
-          <h2>Предложенный план (можно редактировать)</h2>
+          <h2>Предложенный план с возможностью редактирования</h2>
 
           {assumptions.length > 0 && (
             <div className="soft-banner" style={{ marginBottom: 16 }}>
@@ -401,8 +428,12 @@ export default function Dialog() {
                 <div className="small-text" style={{ marginBottom: 6 }}>
                   Шаги:
                 </div>
-                {(item.steps || []).map((st) => (
-                  <div key={st._skey} className="form-row" style={{ marginBottom: 8 }}>
+                {(item.steps || []).map((st, sIdx) => (
+                  <div
+                    key={st._skey || `${item._key}-step-${sIdx}`}
+                    className="form-row"
+                    style={{ marginBottom: 8 }}
+                  >
                     <input
                       type="text"
                       placeholder="Текст шага"
@@ -410,6 +441,24 @@ export default function Dialog() {
                       onChange={(e) => handleEditStep(item._key, st._skey, e.target.value)}
                       style={{ flex: 1 }}
                     />
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => handleMoveStep(item._key, sIdx, -1)}
+                      disabled={sIdx === 0}
+                      title="Вверх"
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => handleMoveStep(item._key, sIdx, 1)}
+                      disabled={sIdx === (item.steps || []).length - 1}
+                      title="Вниз"
+                    >
+                      ↓
+                    </button>
                     <button
                       type="button"
                       className="btn-secondary"

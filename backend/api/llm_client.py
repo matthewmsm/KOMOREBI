@@ -300,26 +300,161 @@ def parse_free_text(text: str) -> dict:
     raise LLMUnavailableError(f'Неизвестный провайдер LLM_PROVIDER: {provider}')
 
 
+SYSTEM_FIRST_STEP_PROMPT = (
+    'Ты бережный помощник планировщика Komorebi для людей с СДВГ. '
+    'Предложи ОДИН конкретный, простой и выполнимый за 2–5 минут микрошаг, '
+    'чтобы человек мог начать задачу прямо сейчас. '
+    'Подстраивайся под суть задачи (кулинария, быт, учёба, работа, отдых — '
+    'не навязывай код, файлы или рабочий стол, если задача не про это). '
+    'Ответь ТОЛЬКО текстом самого микрошага (до 180 символов), без кавычек, '
+    'списков и лишних пояснений.'
+)
+
+def _clean_first_step_text(raw: str) -> str:
+    text = _strip_code_fences(raw or '').strip()
+    text = text.splitlines()[0].strip() if text else ''
+    text = text.strip('"\'«»').strip()
+    if len(text) < 4 or text.startswith('{') or text.startswith('['):
+        return ''
+    return text[:255]
+
+def _call_llm_text(system_prompt: str, user_prompt: str, max_tokens: int = 120) -> str:
+    provider = os.getenv('LLM_PROVIDER', 'mock').strip().lower()
+    if provider == 'mock':
+        raise LLMUnavailableError('Используется мок-режим.')
+
+    if provider in ('yandex', 'yandexgpt'):
+        folder_id = os.getenv('YANDEX_FOLDER_ID', '').strip()
+        api_key = os.getenv('YANDEX_API_KEY', '').strip()
+        iam_token = os.getenv('YANDEX_IAM_TOKEN', '').strip()
+        model_name = os.getenv('YANDEX_MODEL', 'yandexgpt-lite').strip() or 'yandexgpt-lite'
+        url = os.getenv(
+            'YANDEX_COMPLETION_URL',
+            'https://llm.api.cloud.yandex.net/foundationModels/v1/completion',
+        ).strip()
+
+        if not folder_id or (not api_key and not iam_token):
+            raise LLMUnavailableError('Не заданы YANDEX_FOLDER_ID или ключ/токен YandexGPT.')
+
+        auth_header = f'Api-Key {api_key}' if api_key else f'Bearer {iam_token}'
+        payload = {
+            'modelUri': f'gpt://{folder_id}/{model_name}',
+            'completionOptions': {
+                'stream': False,
+                'temperature': 0.3,
+                'maxTokens': max_tokens,
+            },
+            'messages': [
+                {'role': 'system', 'text': system_prompt},
+                {'role': 'user', 'text': user_prompt},
+            ],
+        }
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode('utf-8'),
+            headers={
+                'Content-Type': 'application/json',
+                'Authorization': auth_header,
+            },
+            method='POST',
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                raw_body = json.loads(resp.read().decode('utf-8'))
+            return str(raw_body['result']['alternatives'][0]['message']['text']).strip()
+        except (
+            urllib.error.URLError,
+            urllib.error.HTTPError,
+            TimeoutError,
+            OSError,
+            KeyError,
+            IndexError,
+            TypeError,
+            json.JSONDecodeError,
+        ) as exc:
+            raise LLMUnavailableError('Ошибка запроса микрошага к YandexGPT.') from exc
+
+    if provider in ('openai', 'openai_compatible'):
+        api_key = os.getenv('LLM_API_KEY', '').strip()
+        api_url = os.getenv(
+            'LLM_API_URL', 'https://api.openai.com/v1/chat/completions'
+        ).strip()
+        model = os.getenv('LLM_MODEL', 'gpt-4o-mini').strip()
+
+        if not api_key:
+            raise LLMUnavailableError('Не задан ключ LLM_API_KEY.')
+
+        body = json.dumps({
+            'model': model,
+            'messages': [
+                {'role': 'system', 'content': system_prompt},
+                {'role': 'user', 'content': user_prompt},
+            ],
+            'temperature': 0.3,
+            'max_tokens': max_tokens,
+        }).encode('utf-8')
+        req = urllib.request.Request(
+            api_url,
+            data=body,
+            headers={
+                'Content-Type': 'application/json',
+                'Authorization': f'Bearer {api_key}',
+            },
+            method='POST',
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                payload = json.loads(resp.read().decode('utf-8'))
+            return str(payload['choices'][0]['message']['content']).strip()
+        except (
+            urllib.error.URLError,
+            urllib.error.HTTPError,
+            TimeoutError,
+            OSError,
+            KeyError,
+            IndexError,
+            TypeError,
+            json.JSONDecodeError,
+        ) as exc:
+            raise LLMUnavailableError('Ошибка запроса микрошага к LLM.') from exc
+
+    raise LLMUnavailableError(f'Неизвестный провайдер LLM_PROVIDER: {provider}')
+
 def suggest_first_step(task_title: str, reason: str) -> dict:
     clean_title = (task_title or 'задачу').strip()
     clean_reason = (reason or '').strip()
 
     presets = {
-        'too_hard': 'Разбей дело на кусок в 3 минуты: просто открой материалы и посмотри глазами.',
+        'too_hard': 'Разбей дело на крошечный кусочек на 2–3 минуты — без спешки и идеала.',
         'too_boring': 'Поставь таймер на 5 минут и сделай только самую простую часть.',
         'dont_know_where_to_start': (
-            f'Открой всё, что нужно для «{clean_title}», и напиши одну первую строчку.'
+            f'Подготовь всё нужное для «{clean_title}» и сделай самое первое маленькое действие.'
         ),
-        'no_energy': 'Сделай микро-версию на 2 минуты: подготовь рабочее место, а остальное можно позже.',
+        'no_energy': 'Сделай микрошаг на 1–2 минуты в комфортном темпе, остальное можно позже.',
         'afraid_not_to_make_it': (
-            'Выбери один самый важный кусочек на 10 минут — этого уже достаточно для старта.'
+            'Сделай первый маленький заход на 5 минут — не обязательно сразу идеально.'
         ),
     }
 
-    step_title = presets.get(
+    fallback_title = presets.get(
         clean_reason,
-        f'Открой «{clean_title}» и сделай один самый маленький шаг на 2 минуты.',
+        f'Начни «{clean_title}» с самого маленького шага на 2 минуты.',
     )
+
+    step_title = fallback_title
+    try:
+        reason_label = clean_reason if clean_reason in ALLOWED_REASONS else 'не указана'
+        user_prompt = (
+            f'Задача: {clean_title}\n'
+            f'Почему сложно начать: {reason_label}'
+        )
+        raw_step = _call_llm_text(SYSTEM_FIRST_STEP_PROMPT, user_prompt, max_tokens=120)
+        cleaned_step = _clean_first_step_text(raw_step)
+        if cleaned_step:
+            step_title = cleaned_step
+    except Exception:
+        step_title = fallback_title
+
     return {
         'step': {
             'title': step_title[:255],
