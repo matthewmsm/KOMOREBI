@@ -114,13 +114,26 @@ class GardenScene extends Phaser.Scene {
 
   // ---------- Предметы ----------
 
-  // Картинка предмета или, если картинки ещё нет, цветной квадрат-заглушка
-  makeItemObject(key, cx, cy) {
+  // Картинка предмета с учётом стадии роста (0/1/2) или заглушка, если текстуры нет
+  makeItemObject(key, cx, cy, stage = 2) {
     if (this.textures.exists(key)) {
-      return this.add.image(cx, cy, key).setDisplaySize(CELL, CELL);
+      const img = this.add.image(cx, cy, key).setDisplaySize(CELL, CELL);
+      const stageScale = stage === 0 ? 0.65 : stage === 1 ? 0.82 : 1.0;
+      img.setScale(img.scaleX * stageScale, img.scaleY * stageScale);
+      return img;
     }
     return this.add.rectangle(cx, cy, CELL * 0.6, CELL * 0.6, 0xe8a33d);
   }
+
+  // React вызывает, когда пришёл новый список предметов
+  setItems(items) {
+    if (!this.ready) {
+      this.pendingItems = items;
+      return;
+    }
+    this.renderGarden(items);
+  }
+
 
   // React вызывает, когда пришёл новый список предметов
   setItems(items) {
@@ -139,16 +152,29 @@ class GardenScene extends Phaser.Scene {
     this.items = items;
     this.rendered = true;
     items.forEach((it) => {
-      const obj = this.makeItemObject(it.item, it.x * CELL + CELL / 2, it.y * CELL + CELL / 2);
+      const stage = it.stage ?? 2;
+      const obj = this.makeItemObject(
+        it.item,
+        it.x * CELL + CELL / 2,
+        it.y * CELL + CELL / 2,
+        stage
+      );
       this.layer.add(obj);
       if (!firstRender && !known.has(it.id)) this.playAppear(obj);
     });
   }
 
   playAppear(obj) {
-    const target = obj.scaleX;
-    obj.setScale(0);
-    this.tweens.add({ targets: obj, scale: target, duration: 350, ease: 'Back.Out' });
+    const targetX = obj.scaleX;
+    const targetY = obj.scaleY;
+    obj.setScale(0, 0);
+    this.tweens.add({
+      targets: obj,
+      scaleX: targetX,
+      scaleY: targetY,
+      duration: 350,
+      ease: 'Back.Out',
+    });
   }
 }
 
