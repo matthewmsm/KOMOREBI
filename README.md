@@ -31,5 +31,9 @@ Django + Django REST Framework, PostgreSQL, React, Phaser (в разработк
 
 ## Ссылка на игровую экономику
 https://docs.google.com/spreadsheets/d/18T-RJDCUBD4Z74yI-TQTuYIo08vd5vMq8_bGDaDzq24/edit?gid=0#gid=0
+
+## Ссылка на стайл-гайды и макеты
+https://www.figma.com/design/HBft3Oz7XIOTBn1PTfrNTU/Komorebi?node-id=0-1&p=f&t=W2XfccrMdWMqpfyp-0
+
 ## Ветки
 `main` — стабильная версия, `dev` — общая разработка, остальные ветки личные.
