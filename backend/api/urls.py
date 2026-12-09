@@ -21,4 +21,5 @@ urlpatterns = [
     path('garden/items/', views.garden_items_create),
     path('preferences/', views.preferences),
     path('visit/', views.visit),
+    path('garden/items/<int:garden_item_id>/move/', views.garden_item_move),
 ]

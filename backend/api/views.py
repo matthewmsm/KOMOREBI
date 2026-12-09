@@ -710,3 +710,51 @@ def visit(request):
         },
         status=status.HTTP_200_OK,
     )
+
+
+@api_view(['PATCH', 'POST'])
+@permission_classes([AllowAny])
+def garden_item_move(request, garden_item_id: int):
+    user = _resolve_user(request)
+    x = request.data.get('x')
+    y = request.data.get('y')
+
+    if isinstance(x, bool) or isinstance(y, bool) or not isinstance(x, int) or not isinstance(y, int):
+        return Response(
+            {'detail': 'Координаты x и y должны быть целыми числами.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if x < 0 or x >= GRID_COLS or y < 0 or y >= GRID_ROWS:
+        return Response(
+            {'detail': 'Координаты выходят за пределы сетки сада.', 'code': 'out_of_grid'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    with transaction.atomic():
+        ui = get_object_or_404(
+            UserItem.objects.select_for_update().select_related('item'),
+            id=garden_item_id,
+            user=user,
+        )
+
+        occupied_elsewhere = (
+            UserItem.objects.select_for_update()
+            .filter(user=user, x=x, y=y)
+            .exclude(id=ui.id)
+            .exists()
+        )
+        if occupied_elsewhere:
+            return Response(
+                {'detail': 'Эта клетка уже занята.', 'code': 'cell_occupied'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        ui.x = x
+        ui.y = y
+        ui.save(update_fields=['x', 'y'])
+
+    now = timezone.now()
+    serialized_ui = _serialize_garden_item(ui, now)
+    return Response({'garden_item': serialized_ui}, status=status.HTTP_200_OK)
+

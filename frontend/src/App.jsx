@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import Navigation from './components/Navigation';
 import Garden from './pages/Garden';
 import Journal from './pages/Journal';
@@ -9,33 +9,12 @@ import Settings from './pages/Settings';
 import { getWallet } from './api/wallet';
 import { checkVisit } from './api/preferences';
 
-export default function App() {
-  const [balance, setBalance] = useState(0);
-  const [welcomeBanner, setWelcomeBanner] = useState('');
-
-  useEffect(() => {
-    getWallet()
-      .then((wallet) => {
-        if (typeof wallet?.balance === 'number') {
-          setBalance(wallet.balance);
-        }
-      })
-      .catch(() => {});
-
-    checkVisit()
-      .then((visit) => {
-        if (visit?.welcome_back) {
-          setWelcomeBanner(visit.message || 'С возвращением! Выберем один спокойный шаг?');
-        }
-        if (typeof visit?.balance === 'number') {
-          setBalance(visit.balance);
-        }
-      })
-      .catch(() => {});
-  }, []);
+function AppContent({ balance, setBalance, welcomeBanner, setWelcomeBanner }) {
+  const { pathname } = useLocation();
+  const isGardenRoute = pathname === '/';
 
   return (
-    <BrowserRouter>
+    <>
       <Navigation balance={balance} />
 
       {welcomeBanner && (
@@ -64,13 +43,54 @@ export default function App() {
         </div>
       )}
 
+      <div style={{ display: isGardenRoute ? 'block' : 'none' }}>
+        <Garden balance={balance} setBalance={setBalance} />
+      </div>
+
       <Routes>
-        <Route path="/" element={<Garden balance={balance} setBalance={setBalance} />} />
+        <Route path="/" element={null} />
         <Route path="/journal" element={<Journal setBalance={setBalance} />} />
         <Route path="/dialog" element={<Dialog />} />
         <Route path="/timer" element={<Timer setBalance={setBalance} />} />
         <Route path="/settings" element={<Settings />} />
       </Routes>
+    </>
+  );
+}
+
+export default function App() {
+  const [balance, setBalance] = useState(0);
+  const [welcomeBanner, setWelcomeBanner] = useState('');
+
+  useEffect(() => {
+    getWallet()
+      .then((wallet) => {
+        if (typeof wallet?.balance === 'number') {
+          setBalance(wallet.balance);
+        }
+      })
+      .catch(() => {});
+
+    checkVisit()
+      .then((visit) => {
+        if (visit?.welcome_back) {
+          setWelcomeBanner(visit.message || 'С возвращением! Выберем один спокойный шаг?');
+        }
+        if (typeof visit?.balance === 'number') {
+          setBalance(visit.balance);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  return (
+    <BrowserRouter>
+      <AppContent
+        balance={balance}
+        setBalance={setBalance}
+        welcomeBanner={welcomeBanner}
+        setWelcomeBanner={setWelcomeBanner}
+      />
     </BrowserRouter>
   );
 }
