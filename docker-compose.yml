@@ -1,0 +1,16 @@
+services:
+  db:
+    image: postgres:15-alpine
+    platform: linux/amd64
+    container_name: komorebi_db
+    environment:
+      POSTGRES_DB: komorebi
+      POSTGRES_USER: komorebi_user
+      POSTGRES_PASSWORD: komorebi_pass
+    ports:
+      - "5434:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+volumes:
+  pgdata:
