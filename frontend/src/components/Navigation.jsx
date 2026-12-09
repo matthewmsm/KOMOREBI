@@ -1,14 +1,31 @@
 import { NavLink } from 'react-router-dom';
 
+const NAV_ITEMS = [
+  { to: '/', label: 'Сад' },
+  { to: '/journal', label: 'Журнал' },
+  { to: '/dialog', label: 'Диалог' },
+  { to: '/timer', label: 'Таймер' },
+  { to: '/settings', label: 'Настройки' },
+];
+
 export default function Navigation({ balance }) {
   return (
-    <nav>
-      <NavLink to='/'>Сад</NavLink>{' | '}
-      <NavLink to='/journal'>Журнал</NavLink>{' | '}
-      <NavLink to='/dialog'>Диалог</NavLink>{' | '}
-      <NavLink to='/timer'>Таймер</NavLink>{' | '}
-      <NavLink to='/settings'>Настройки</NavLink>
-      <span style={{ float: 'right' }}>Семечки: {balance}</span>
-    </nav>
+    <header className="top-nav">
+      <nav className="nav-links">
+        {NAV_ITEMS.map((item) => (
+          <NavLink
+            key={item.to}
+            to={item.to}
+            end={item.to === '/'}
+            className={({ isActive }) =>
+              isActive ? 'nav-tab nav-tab-active' : 'nav-tab'
+            }
+          >
+            {item.label}
+          </NavLink>
+        ))}
+      </nav>
+      <div className="seed-badge">Семечки: {balance}</div>
+    </header>
   );
 }
