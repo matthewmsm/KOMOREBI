@@ -1,111 +1,225 @@
 :root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+  /* Цвета из шпаргалки */
+  --color-bg: #F5E2D8;
+  --color-card: #F39B6D;
+  --color-accent-primary: #B77452;
+  --color-accent-secondary: #666747;
+  --color-text-line: #381D2A;
+  --color-success: #A9A911;
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
+  /* Типографика */
+  --font-family: 'Comfortaa', system-ui, -apple-system, sans-serif;
+  --font-title: 24px;
+  --font-subtitle: 18px;
+  --font-body: 16px;
+  --font-small: 12px;
 
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  /* Отступы: 8, 16, 24, 32 px */
+  --gap-buttons: 8px;
+  --pad-card: 16px;
+  --pad-edge: 24px;
+  --gap-blocks: 32px;
 
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
+  /* Скругление (Layout: 10-20 px) */
+  --radius-card: 14px;
+  --radius-control: 12px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  min-width: 0;
 }
 
 body {
   margin: 0;
+  padding: var(--pad-edge);
+  font-family: var(--font-family);
+  font-size: var(--font-body);
+  line-height: 1.45;
+  color: var(--color-text-line);
+  background-color: var(--color-bg);
+  overflow-x: hidden;
 }
 
 #root {
-  width: 1126px;
-  max-width: 100%;
+  max-width: 960px;
+  width: 100%;
   margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-}
-
-h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
 }
 
 h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
-}
-p {
-  margin: 0;
+  font-size: var(--font-title);
+  margin: 0 0 16px;
 }
 
-code,
-.counter {
-  font-family: var(--mono);
+h2,
+h3 {
+  font-size: var(--font-subtitle);
+  margin: 0 0 12px;
+}
+
+small,
+.text-small {
+  font-size: var(--font-small);
+}
+
+.page-container {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+}
+
+.section-block {
+  margin-top: var(--gap-blocks);
+}
+
+/* Навигация */
+.top-nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px var(--pad-card);
+  margin-bottom: var(--gap-blocks);
+  background-color: var(--color-bg);
+  border: 2px solid var(--color-text-line);
+  border-radius: var(--radius-card);
+}
+
+.nav-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-buttons);
+}
+
+.nav-tab {
   display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--radius-control);
+  border: 1.5px solid transparent;
+  text-decoration: none;
+  color: var(--color-text-line);
+  font-weight: 600;
 }
 
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+.nav-tab:hover {
+  background-color: var(--color-card);
+}
+
+.nav-tab-active {
+  background-color: var(--color-card);
+  border-color: var(--color-text-line);
+}
+
+.seed-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--radius-control);
+  border: 2px solid var(--color-text-line);
+  background-color: var(--color-bg);
+  color: var(--color-text-line);
+  font-weight: 700;
+}
+
+/* Карточки и уведомления */
+.card {
+  width: 100%;
+  background-color: var(--color-card);
+  border: 2px solid var(--color-text-line);
+  border-radius: var(--radius-card);
+  padding: var(--pad-card);
+}
+
+.soft-banner {
+  background-color: var(--color-bg);
+  border: 1.5px solid var(--color-text-line);
+  border-radius: var(--radius-control);
+  padding: 12px var(--pad-card);
+}
+
+.status-success {
+  color: var(--color-success);
+  font-weight: 700;
+}
+
+/* Кнопки и поля */
+.btn-row,
+.form-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-buttons);
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: var(--font-family);
+  font-size: var(--font-body);
+  color: var(--color-text-line);
+}
+
+button {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--radius-control);
+  border: 2px solid var(--color-text-line);
+  background-color: var(--color-accent-primary);
+  color: var(--color-bg);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background-color: var(--color-accent-secondary);
+}
+
+button.btn-secondary {
+  background-color: var(--color-bg);
+  color: var(--color-text-line);
+}
+
+button.btn-secondary:hover:not(:disabled) {
+  background-color: var(--color-accent-secondary);
+  color: var(--color-bg);
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+input[type='text'],
+input[type='number'],
+select,
+textarea {
+  width: 100%;
+  max-width: 100%;
+  border-radius: var(--radius-control);
+  border: 2px solid var(--color-text-line);
+  background-color: var(--color-bg);
+  color: var(--color-text-line);
+  padding: 10px 12px;
+}
+
+input[type='text'],
+input[type='number'],
+select {
+  min-height: 44px;
+}
+
+textarea {
+  min-height: 140px;
+  resize: vertical;
 }
