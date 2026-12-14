@@ -11,7 +11,7 @@ staticfiles/
 
 # Node / React / Phaser
 node_modules/
-dist/
+# dist/
 build/
 
 # Редакторы и система
