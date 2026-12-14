@@ -5,18 +5,34 @@ from django.contrib import admin
 from django.http import FileResponse, Http404, HttpResponse
 from django.urls import include, path, re_path
 
+mimetypes.add_type("application/javascript", ".js")
+mimetypes.add_type("text/css", ".css")
+mimetypes.add_type("image/svg+xml", ".svg")
+mimetypes.add_type("image/png", ".png")
+mimetypes.add_type("image/jpeg", ".jpg")
+mimetypes.add_type("image/webp", ".webp")
+
 def _resolve_frontend_dist() -> Path:
-    repo_root = Path(__file__).resolve().parent.parent.parent
-    base = Path(settings.BASE_DIR).resolve()
+    here = Path(__file__).resolve()
     candidates = [
-        repo_root / "frontend" / "dist",
-        base / "frontend" / "dist",
-        base.parent / "frontend" / "dist",
+        here.parent.parent.parent / "frontend" / "dist",
+        here.parent.parent / "frontend" / "dist",
+        Path(settings.BASE_DIR).resolve() / "frontend" / "dist",
+        Path(settings.BASE_DIR).resolve().parent / "frontend" / "dist",
+        Path.cwd() / "frontend" / "dist",
+        Path.cwd().parent / "frontend" / "dist",
     ]
     for candidate in candidates:
-        if (candidate / "index.html").is_file():
-            return candidate.resolve()
+        resolved = candidate.resolve()
+        if (resolved / "index.html").is_file():
+            return resolved
     return candidates[0].resolve()
+
+def _file_response(file_path: Path, content_type: str, served_by: str) -> FileResponse:
+    resp = FileResponse(open(file_path, "rb"), content_type=content_type)
+    resp["X-Served-By"] = served_by
+    resp["Cache-Control"] = "no-cache"
+    return resp
 
 def serve_frontend(request, path: str = ""):
     dist_dir = _resolve_frontend_dist()
@@ -24,7 +40,7 @@ def serve_frontend(request, path: str = ""):
 
     if not index_file.is_file():
         return HttpResponse(
-            f"Frontend build not found at {dist_dir}. Run `npm run build` inside `frontend/`.",
+            f"Frontend build not found. Checked dist_dir={dist_dir}, cwd={Path.cwd()}",
             status=503,
             content_type="text/plain; charset=utf-8",
         )
@@ -39,14 +55,20 @@ def serve_frontend(request, path: str = ""):
 
         if target.is_file():
             content_type, _ = mimetypes.guess_type(str(target))
-            return FileResponse(
-                open(target, "rb"),
-                content_type=content_type or "application/octet-stream",
+            if target.suffix == ".js":
+                content_type = "application/javascript"
+            elif target.suffix == ".css":
+                content_type = "text/css"
+            return _file_response(
+                target,
+                content_type or "application/octet-stream",
+                f"django-asset:{clean_path}",
             )
 
-    return FileResponse(
-        open(index_file, "rb"),
-        content_type="text/html; charset=utf-8",
+    return _file_response(
+        index_file,
+        "text/html; charset=utf-8",
+        f"django-index:requested={clean_path or '/'}",
     )
 
 urlpatterns = [
