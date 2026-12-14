@@ -1,5 +1,6 @@
-from pathlib import Path
 import mimetypes
+from pathlib import Path
+
 from django.conf import settings
 from django.contrib import admin
 from django.http import FileResponse, Http404, HttpResponse
@@ -12,41 +13,34 @@ mimetypes.add_type("image/png", ".png")
 mimetypes.add_type("image/jpeg", ".jpg")
 mimetypes.add_type("image/webp", ".webp")
 
-def _find_frontend_dist() -> Path | None:
-    roots = [
-        Path(__file__).resolve().parent.parent.parent,
-        Path(settings.BASE_DIR).resolve(),
-        Path(settings.BASE_DIR).resolve().parent,
-        Path.cwd().resolve(),
-        Path.cwd().resolve().parent,
+def _resolve_frontend_dist() -> Path:
+    here = Path(__file__).resolve()
+    candidates = [
+        here.parent.parent.parent / "frontend" / "dist",
+        here.parent.parent / "frontend" / "dist",
+        Path(settings.BASE_DIR).resolve() / "frontend" / "dist",
+        Path(settings.BASE_DIR).resolve().parent / "frontend" / "dist",
+        Path.cwd().resolve() / "frontend" / "dist",
+        Path.cwd().resolve().parent / "frontend" / "dist",
     ]
-    checked = set()
-    for root in roots:
-        for base in [root, *root.parents[:3]]:
-            if base in checked:
-                continue
-            checked.add(base)
-            candidate = (base / "frontend" / "dist").resolve()
-            if (candidate / "index.html").is_file() and (candidate / "assets").is_dir():
-                return candidate
-            # На случай если dist лежит прямо в корне
-            alt = (base / "dist").resolve()
-            if (alt / "index.html").is_file() and (alt / "assets").is_dir():
-                return alt
-    return None
+    for candidate in candidates:
+        resolved = candidate.resolve()
+        if (resolved / "index.html").is_file():
+            return resolved
+    return candidates[0].resolve()
 
 def serve_frontend(request, path: str = ""):
-    dist_dir = _find_frontend_dist()
-    if dist_dir is None:
+    dist_dir = _resolve_frontend_dist()
+    index_file = dist_dir / "index.html"
+
+    if not index_file.is_file():
         return HttpResponse(
-            f"Frontend dist with assets not found. cwd={Path.cwd()}, base_dir={settings.BASE_DIR}, file={Path(__file__).resolve()}",
+            f"Frontend build not found at {dist_dir}.",
             status=503,
             content_type="text/plain; charset=utf-8",
         )
 
-    index_file = dist_dir / "index.html"
     clean_path = path.lstrip("/")
-
     if clean_path:
         target = (dist_dir / clean_path).resolve()
         try:
@@ -67,7 +61,6 @@ def serve_frontend(request, path: str = ""):
             resp["Cache-Control"] = "no-cache"
             return resp
 
-        # Если запросили несуществующий файл/ассет — не отдаём index.html вместо .js/.css
         if target.suffix in {".js", ".css", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".ico", ".json", ".map"}:
             raise Http404()
 
@@ -81,5 +74,5 @@ def serve_frontend(request, path: str = ""):
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/v1/", include("api.urls")),
-    re_path(r"^(?!api/|admin/|static/).*$", serve_frontend),
+    re_path(r"^(?!api/|admin/|static/)(?P<path>.*)$", serve_frontend),
 ]
