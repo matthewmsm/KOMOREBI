@@ -6,13 +6,15 @@ from django.http import FileResponse, Http404, HttpResponse
 from django.urls import include, path, re_path
 
 def _resolve_frontend_dist() -> Path:
-    base = Path(settings.BASE_DIR)
+    repo_root = Path(__file__).resolve().parent.parent.parent
+    base = Path(settings.BASE_DIR).resolve()
     candidates = [
+        repo_root / "frontend" / "dist",
         base / "frontend" / "dist",
         base.parent / "frontend" / "dist",
     ]
     for candidate in candidates:
-        if candidate.is_dir():
+        if (candidate / "index.html").is_file():
             return candidate.resolve()
     return candidates[0].resolve()
 
@@ -22,7 +24,7 @@ def serve_frontend(request, path: str = ""):
 
     if not index_file.is_file():
         return HttpResponse(
-            "Frontend build not found. Run `npm run build` inside `frontend/`.",
+            f"Frontend build not found at {dist_dir}. Run `npm run build` inside `frontend/`.",
             status=503,
             content_type="text/plain; charset=utf-8",
         )
