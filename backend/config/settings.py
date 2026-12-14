@@ -96,22 +96,28 @@ def _build_database_config() -> dict:
     db_url = os.getenv("DATABASE_URL", "").strip()
     if db_url:
         parsed = urlparse(db_url)
+        host = parsed.hostname or "localhost"
+        options = {} if host in ("localhost", "127.0.0.1") else {"sslmode": "require"}
         return {
             "ENGINE": "django.db.backends.postgresql",
             "NAME": unquote(parsed.path.lstrip("/")),
             "USER": unquote(parsed.username or ""),
             "PASSWORD": unquote(parsed.password or ""),
-            "HOST": parsed.hostname or "localhost",
+            "HOST": host,
             "PORT": str(parsed.port or 5432),
+            "OPTIONS": options,
         }
 
+    host = os.getenv("DB_HOST", "localhost")
+    options = {} if host in ("localhost", "127.0.0.1") else {"sslmode": "require"}
     return {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": os.getenv("DB_NAME"),
         "USER": os.getenv("DB_USER"),
         "PASSWORD": os.getenv("DB_PASSWORD"),
-        "HOST": os.getenv("DB_HOST", "localhost"),
+        "HOST": host,
         "PORT": os.getenv("DB_PORT", "5432"),
+        "OPTIONS": options,
     }
 
 DATABASES = {
