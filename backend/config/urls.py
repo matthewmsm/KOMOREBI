@@ -12,40 +12,41 @@ mimetypes.add_type("image/png", ".png")
 mimetypes.add_type("image/jpeg", ".jpg")
 mimetypes.add_type("image/webp", ".webp")
 
-def _resolve_frontend_dist() -> Path:
-    here = Path(__file__).resolve()
-    candidates = [
-        here.parent.parent.parent / "frontend" / "dist",
-        here.parent.parent / "frontend" / "dist",
-        Path(settings.BASE_DIR).resolve() / "frontend" / "dist",
-        Path(settings.BASE_DIR).resolve().parent / "frontend" / "dist",
-        Path.cwd() / "frontend" / "dist",
-        Path.cwd().parent / "frontend" / "dist",
+def _find_frontend_dist() -> Path | None:
+    roots = [
+        Path(__file__).resolve().parent.parent.parent,
+        Path(settings.BASE_DIR).resolve(),
+        Path(settings.BASE_DIR).resolve().parent,
+        Path.cwd().resolve(),
+        Path.cwd().resolve().parent,
     ]
-    for candidate in candidates:
-        resolved = candidate.resolve()
-        if (resolved / "index.html").is_file():
-            return resolved
-    return candidates[0].resolve()
-
-def _file_response(file_path: Path, content_type: str, served_by: str) -> FileResponse:
-    resp = FileResponse(open(file_path, "rb"), content_type=content_type)
-    resp["X-Served-By"] = served_by
-    resp["Cache-Control"] = "no-cache"
-    return resp
+    checked = set()
+    for root in roots:
+        for base in [root, *root.parents[:3]]:
+            if base in checked:
+                continue
+            checked.add(base)
+            candidate = (base / "frontend" / "dist").resolve()
+            if (candidate / "index.html").is_file() and (candidate / "assets").is_dir():
+                return candidate
+            # На случай если dist лежит прямо в корне
+            alt = (base / "dist").resolve()
+            if (alt / "index.html").is_file() and (alt / "assets").is_dir():
+                return alt
+    return None
 
 def serve_frontend(request, path: str = ""):
-    dist_dir = _resolve_frontend_dist()
-    index_file = dist_dir / "index.html"
-
-    if not index_file.is_file():
+    dist_dir = _find_frontend_dist()
+    if dist_dir is None:
         return HttpResponse(
-            f"Frontend build not found. Checked dist_dir={dist_dir}, cwd={Path.cwd()}",
+            f"Frontend dist with assets not found. cwd={Path.cwd()}, base_dir={settings.BASE_DIR}, file={Path(__file__).resolve()}",
             status=503,
             content_type="text/plain; charset=utf-8",
         )
 
+    index_file = dist_dir / "index.html"
     clean_path = path.lstrip("/")
+
     if clean_path:
         target = (dist_dir / clean_path).resolve()
         try:
@@ -59,17 +60,23 @@ def serve_frontend(request, path: str = ""):
                 content_type = "application/javascript"
             elif target.suffix == ".css":
                 content_type = "text/css"
-            return _file_response(
-                target,
-                content_type or "application/octet-stream",
-                f"django-asset:{clean_path}",
+            resp = FileResponse(
+                open(target, "rb"),
+                content_type=content_type or "application/octet-stream",
             )
+            resp["Cache-Control"] = "no-cache"
+            return resp
 
-    return _file_response(
-        index_file,
-        "text/html; charset=utf-8",
-        f"django-index:requested={clean_path or '/'}",
+        # Если запросили несуществующий файл/ассет — не отдаём index.html вместо .js/.css
+        if target.suffix in {".js", ".css", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".ico", ".json", ".map"}:
+            raise Http404()
+
+    resp = FileResponse(
+        open(index_file, "rb"),
+        content_type="text/html; charset=utf-8",
     )
+    resp["Cache-Control"] = "no-cache"
+    return resp
 
 urlpatterns = [
     path("admin/", admin.site.urls),
