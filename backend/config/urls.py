@@ -1,23 +1,54 @@
-"""
-URL configuration for config project.
-
-The `urlpatterns` list routes URLs to views. For more information please see:
-    https://docs.djangoproject.com/en/6.1/topics/http/urls/
-Examples:
-Function views
-    1. Add an import:  from my_app import views
-    2. Add a URL to urlpatterns:  path('', views.home, name='home')
-Class-based views
-    1. Add an import:  from other_app.views import Home
-    2. Add a URL to urlpatterns:  path('', Home.as_view(), name='home')
-Including another URLconf
-    1. Import the include() function: from django.urls import include, path
-    2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
-"""
+from pathlib import Path
+import mimetypes
+from django.conf import settings
 from django.contrib import admin
-from django.urls import include, path
+from django.http import FileResponse, Http404, HttpResponse
+from django.urls import include, path, re_path
+
+def _resolve_frontend_dist() -> Path:
+    base = Path(settings.BASE_DIR)
+    candidates = [
+        base / "frontend" / "dist",
+        base.parent / "frontend" / "dist",
+    ]
+    for candidate in candidates:
+        if candidate.is_dir():
+            return candidate.resolve()
+    return candidates[0].resolve()
+
+def serve_frontend(request, path: str = ""):
+    dist_dir = _resolve_frontend_dist()
+    index_file = dist_dir / "index.html"
+
+    if not index_file.is_file():
+        return HttpResponse(
+            "Frontend build not found. Run `npm run build` inside `frontend/`.",
+            status=503,
+            content_type="text/plain; charset=utf-8",
+        )
+
+    clean_path = path.lstrip("/")
+    if clean_path:
+        target = (dist_dir / clean_path).resolve()
+        try:
+            target.relative_to(dist_dir)
+        except ValueError:
+            raise Http404()
+
+        if target.is_file():
+            content_type, _ = mimetypes.guess_type(str(target))
+            return FileResponse(
+                open(target, "rb"),
+                content_type=content_type or "application/octet-stream",
+            )
+
+    return FileResponse(
+        open(index_file, "rb"),
+        content_type="text/html; charset=utf-8",
+    )
 
 urlpatterns = [
-    path('admin/', admin.site.urls),
-    path('api/v1/', include('api.urls')),
+    path("admin/", admin.site.urls),
+    path("api/v1/", include("api.urls")),
+    re_path(r"^(?!api/|admin/|static/).*$", serve_frontend),
 ]

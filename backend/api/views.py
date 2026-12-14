@@ -55,6 +55,17 @@ def _ensure_user_records(user):
     Preferences.objects.get_or_create(user=user)
 
 
+def _get_or_create_demo_user():
+    user = User.objects.order_by('id').first()
+    if user:
+        return user
+    username = 'demo'
+    user = User.objects.filter(username=username).first()
+    if not user:
+        user = User.objects.create_user(username=username)
+    return user
+
+
 def _resolve_user(request):
     if getattr(request, 'user', None) and request.user.is_authenticated:
         _ensure_user_records(request.user)
@@ -68,15 +79,7 @@ def _resolve_user(request):
             _ensure_user_records(token_obj.user)
             return token_obj.user
 
-    existing = User.objects.order_by('id').first()
-    if existing:
-        _ensure_user_records(existing)
-        return existing
-
-    demo_user, _ = User.objects.get_or_create(
-        username='demo_user',
-        defaults={'email': 'demo@komorebi.local'},
-    )
+    demo_user = _get_or_create_demo_user()
     _ensure_user_records(demo_user)
     return demo_user
 
